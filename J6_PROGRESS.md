@@ -55,6 +55,22 @@ Samsung's "sec_log buffer full" magic; zeroing them makes TWRP's
   contract as the a5xelte loader), with an on-screen progress console.
   First test uses `shim/j6lte/fakekernel/` instead of XNU.
 
+## Kernel build
+
+- 2026-12-18 CI run 50379471272 (`.github/workflows/xnu-j6.yml`, macos-15-intel):
+  success. 147 Samsung/J6 patches applied (0082..0228 via a5xelte-apply-patches.py),
+  A53 firehose, no LSE instructions in `kernel.development.a5xelte` (unstripped
+  SHA-256 78e4996d...). Entry marker at 0x46801100 confirmed in the binary.
+- BOOT image from `tools/j6lte/make-xnu-boot.sh`: entry PA 0xb9419488, kernel
+  end PA 0xba880000, boot-args `debug=0xc serial=3 cpus=1 keepsyms=1
+  -enable_kprintf_spam -noprogress a5touch=0 a5keys=0 wdt=-1`. Not yet booted.
+
+## Side project
+
+- `shim/j6lte/video/`: bare-metal MJPEG player (4 KiB MMU + caches, stb_image),
+  plays a J6VIDEO1 container from the BOOT ramdisk 2x scaled, then reboots
+  into Download mode (INFORM3 0x12345671). Host-tested decode of all frames.
+
 ## Next
 
 1. Loader + fake kernel handoff on the phone.
