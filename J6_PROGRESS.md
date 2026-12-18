@@ -1,0 +1,62 @@
+# iOS 16 on the Samsung Galaxy J6 (SM-J600F, `j6lte`, Exynos 7870)
+
+Port by Velvet (`definitelyvelvet`) with Claude, based on the A5 2016 port
+(`orhunnx/ios-a5xelte`, Exynos 7580) and its donor `dipa-studio/ios-sweet`.
+Device dumps, partition backups, serials and Apple files stay out of git.
+
+Observations from the phone, build results and guesses are kept apart below.
+
+## Hardware facts (from the J6's own device tree / dmesg, 2026-12-18)
+
+| Block | J6 (Exynos 7870) | A5 2016 (Exynos 7580) |
+|---|---|---|
+| CPU | 8x Cortex-A53 r0p4 (MIDR 0x410fd034), PSCI | 8x Cortex-A53 |
+| MMFR0 | 0x1122 (no 16 KiB granule -> 4 KiB XNU) | 0x1122 |
+| GIC | GIC-400 (GICv2), dist 0x104e1000, cpu 0x104e2000 | GICv2 at 0x10c01000/0x10c02000 |
+| Timer | arch timer, 26 MHz, PPIs 13/14/11/10; CNTFRQ_EL0 reads 0 | same quirk |
+| RAM | 0x40000000+0x3d800000, 0x80000000+0x80000000 (3 GB) | 2 GB |
+| XNU RAM window | 0xb8000000..0xefe00000 (894 MiB, no reservation inside) | 0x80000000.. |
+| DECON / DSIM | 0x14830000 / 0x14800000, video mode, no SYSMMU | same addresses, command mode |
+| Framebuffer | 0x67000000, 720x1480 XRGB8888 (S6E8AA5X01 panel) | 0x67000000, 1080x1920 |
+| eMMC | dwmmc0 0x13540000 | 0x13540000 |
+| GPU | Mali-T830 MP1 at 0x11400000 | Mali-T720 at 0x11400000 |
+| Watchdog | exynos7-wdt 0x10170000 (0x101b0000 is the MCT here!) | 0x101b0000 |
+| PMU (reboot) | 0x10480000: INFORM2 0x808, INFORM3 0x80c, SWRESET 0x400 | 0x10460000 |
+| Touch | Zinitix BT532 (I2C) | Zinitix ZT7538 |
+| PMIC | S2MPU05 | S2MPU03 |
+| Keys | gpio-keys: power, vol up, vol down (no home key) | + home key |
+| Log page | log_kernel 0x46800000 (2 MiB); markers at 0x46801000 | 0x469ff000 |
+
+Partitions (mmcblk0): EFS p3, CPEFS p4, PARAM p9, BOOT p10 (32 MiB),
+RECOVERY p11 (TWRP 3.7.0), DTBO p12, SYSTEM p18, VENDOR p19, USERDATA p26 (~24 GiB).
+BOOT is a v0 Android image with a Samsung DTBH (chip 7870, rev 2-255 entry used).
+
+Do not use the last page of log_kernel for markers: its final 8 bytes are
+Samsung's "sec_log buffer full" magic; zeroing them makes TWRP's
+`/proc/last_kmsg` copy only the start of the buffer.
+
+## Device results
+
+- **2026-12-18 probe v3** (`shim/j6lte/probe/j6probe.S`, BOOT p10 only, readback
+  verified): TWRP last_kmsg held `J6XNU001`, CurrentEL 0x4, SCTLR_EL1 0x30c5183c
+  (MMU off), FDT 0x48000000 (valid magic), Image 0x40080000, MMFR0 0x1122,
+  PFR0 0x2222, CNTFRQ 0, result 3; PMU soft reset into recovery worked.
+- **2026-12-18 display probe v4** (`probe/j6disp.c`): plain RAM writes to
+  0x67000000 appear on the panel (user saw red/green/blue stripes and the white
+  bar). No display register writes needed.
+- **2026-12-18 console v5** (`console/j6con-probe.c`): text console on screen.
+  User read: DECON VIDCON0 0x7, VIDOUTCON0 0x01000000 (LCD on, RGB/video IF),
+  TRIGCON 0x40, WINCON0 0x0001e001, BUF0 0x67000000, DSIM status 0x01138002,
+  DSIM config 0x3f, SYSMMU ctrl 0; CNTPCT advances.
+
+## Built, not yet tested on the phone
+
+- `shim/j6lte/` XNU loader (SWEETXNU v1 payload as the BOOT ramdisk, same
+  contract as the a5xelte loader), with an on-screen progress console.
+  First test uses `shim/j6lte/fakekernel/` instead of XNU.
+
+## Next
+
+1. Loader + fake kernel handoff on the phone.
+2. J6 ADT generator (GICv2 0x104e1000, 26 MHz timer, RAM window, 720x1480 fb).
+3. `MACHINE_CONFIG=J6LTE` (or reuse A5XELTE with J6 ADT values) built in CI.
