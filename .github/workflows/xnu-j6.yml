@@ -1,0 +1,124 @@
+name: xnu-j6
+
+# Galaxy J6 (j6lte) XNU kernel: the a5xelte 4 KiB / Cortex-A53 kernel
+# (MACHINE_CONFIG=A5XELTE) plus the j6lte patches.
+#
+# Patch order matters. darwin-xnu-build's own loop silently SKIPS patches that
+# fail `git apply --check`, which would drop most of the Samsung series, so:
+#   1. staging scripts (libpthread, BearSSL, HFS) + donor patches 0001-0081
+#      go through darwin-xnu-build as usual,
+#   2. 0082 onward go through tools/a5xelte-apply-patches.py right after,
+#   3. libfirehose_kernel is built for Cortex-A53 (no ARMv8.1 LSE atomics).
+
+on:
+  workflow_dispatch:
+    inputs:
+      through:
+        description: last patch number to apply (0082..N)
+        default: "228"
+      kernel_config:
+        description: RELEASE / DEVELOPMENT / DEBUG
+        default: DEVELOPMENT
+  push:
+    branches: [j6lte]
+    paths:
+      - "xnu/patches/**"
+      - "tools/a5xelte-apply-patches.py"
+      - ".github/workflows/xnu-j6.yml"
+
+concurrency:
+  group: xnu-j6-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DXB_REPO: https://github.com/blacktop/darwin-xnu-build
+  DXB_SHA: 663906528d1cd5ea8fde7de6f16de73db9511549
+  MACOS_VERSION: "13.5"
+  KERNEL_CONFIG: ${{ inputs.kernel_config || 'DEVELOPMENT' }}
+  MACHINE_CONFIG: A5XELTE
+  THROUGH: ${{ inputs.through || '228' }}
+
+jobs:
+  build:
+    # macos-14 ships Xcode 15.x, whose iig matches the xnu-8796 IORPC ABI.
+    runs-on: macos-14
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch build script and wire in the Samsung patch flow
+        run: |
+          git init -q dxb
+          git -C dxb fetch -q --depth 1 "$DXB_REPO" "$DXB_SHA"
+          git -C dxb checkout -q FETCH_HEAD
+          # Only the staging scripts and donor patches 0001-0081 go through dxb.
+          cp xnu/patches/*.sh dxb/patches/
+          for p in xnu/patches/[0-9][0-9][0-9][0-9]-*.patch; do
+            n=$((10#$(basename "$p" | cut -c1-4)))
+            if [ "$n" -le 81 ]; then cp "$p" dxb/patches/; fi
+          done
+          python3 - "$GITHUB_WORKSPACE" <<'PY'
+          import sys, pathlib
+          ws = sys.argv[1]
+          p = pathlib.Path('dxb/build.sh'); s = p.read_text()
+          # (2) apply 0082..THROUGH with the a5xelte applier right after dxb's loop
+          anchor = 'warning "Skipping patch ${PATCH}'
+          i = s.index(anchor); j = s.index('done\n', i) + len('done\n')
+          hook = (f'        git add -A >/dev/null && git -c user.name=ci -c user.email=ci commit -qm donor-checkpoint\n'
+                  f'        python3 "{ws}/tools/a5xelte-apply-patches.py" "${{WORK_DIR}}/xnu" '
+                  f'--patches "{ws}/xnu/patches" --through "${{THROUGH}}" '
+                  f'--receipt "{ws}/patch-receipt.json" || exit 1\n')
+          s = s[:j] + hook + s[j:]
+          # (3) libfirehose_kernel for Cortex-A53, plain arm64
+          old = 'ARCHS="x86_64 arm64e" VALID_ARCHS="x86_64 arm64e"'
+          assert old in s, 'libdispatch xcodebuild line changed upstream'
+          s = s.replace(old, "ARCHS=arm64 VALID_ARCHS=arm64 OTHER_CFLAGS='-mkernel -nostdinc -Wno-packed -mcpu=cortex-a53 -march=armv8-a+crypto'")
+          p.write_text(s)
+          PY
+          grep -n 'a5xelte-apply-patches\|cortex-a53' dxb/build.sh
+          ls dxb/patches
+
+      - name: Deps
+        run: |
+          brew install jq gum bash cmake ninja
+          printf '#!/bin/sh\nexit 0\n' | sudo tee /usr/local/bin/xcodes >/dev/null
+          sudo chmod +x /usr/local/bin/xcodes
+          sw_vers
+          XC=$(ls -d /Applications/Xcode_15*.app | sort -V | tail -1)
+          echo "DEVELOPER_DIR=$XC/Contents/Developer" >> "$GITHUB_ENV"
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+
+      - name: Build
+        working-directory: dxb
+        run: bash build.sh
+
+      - name: Check the kernel for Cortex-A53 (no LSE atomics)
+        if: always()
+        run: |
+          K=$(ls dxb/build/xnu.obj/*/kernel.*.unstripped dxb/fakeroot/System/Library/Kernels/kernel.* 2>/dev/null | head -1)
+          echo "kernel: $K"
+          [ -n "$K" ] || { echo "no kernel produced"; exit 1; }
+          xcrun llvm-objdump -d "$K" > kernel.disasm
+          if grep -E $'\t(cas|casa|casal|casl|ldadd|ldclr|ldeor|ldset|swp)[a-z]*\t' kernel.disasm | head -5 | grep .; then
+            echo "::error::kernel contains ARMv8.1 LSE instructions; it would crash on the J6's Cortex-A53"
+            exit 1
+          fi
+          echo "no LSE instructions found"
+
+      - name: Collect
+        if: always()
+        run: |
+          mkdir -p out
+          cp -R dxb/fakeroot/System/Library/Kernels/. out/ 2>/dev/null || true
+          cp dxb/build/xnu.obj/*/kernel.*.unstripped out/ 2>/dev/null || true
+          cp patch-receipt.json out/ 2>/dev/null || true
+          ls -la out
+          (cd out && shasum -a 256 kernel.* > SHA256SUMS) || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: xnu-j6-kernel
+          path: out/
+          if-no-files-found: warn

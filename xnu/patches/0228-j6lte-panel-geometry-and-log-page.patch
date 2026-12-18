@@ -1,0 +1,101 @@
+From: Velvet + Claude
+Subject: [PATCH] j6lte: 720x1480 early console/markers and log page 0x46801100
+
+Galaxy J6 (SM-J600F): the S-Boot framebuffer at 0x67000000 is 720x1480
+(stride 2880), and markers must sit near the start of log_kernel so TWRP
+last_kmsg keeps them. Applies after the a5xelte series (0082-0227).
+---
+diff --git a/osfmk/arm64/start.s b/osfmk/arm64/start.s
+index 7da26d2..b8656a5 100644
+--- a/osfmk/arm64/start.s
++++ b/osfmk/arm64/start.s
+@@ -517,7 +517,7 @@ LEXT(start_first_cpu)
+ 
+ #if defined(A5XELTE)
+ 	/* Earliest XNU-owned physical marker in preserved Samsung log RAM. */
+-	MOV64	x10, 0x469ff100
++	MOV64	x10, 0x46801100
+ 	MOV64	x11, 0x3145544c45554e58
+ 	str		x11, [x10]
+ 	dsb		sy
+@@ -525,7 +525,7 @@ LEXT(start_first_cpu)
+ 	MOV64	x10, 0x6705d0c0
+ 	MOV64	x11, 0xff00ff00
+ 	mov		x12, #21
+-	mov		x15, #4320
++	mov		x15, #2880
+ La5_entry_row:
+ 	mov		x14, x10
+ 	mov		x13, #36
+@@ -895,7 +895,7 @@ common_start:
+ 	MOV64	x10, 0x6707ecc0
+ 	MOV64	x11, 0xff0000ff
+ 	mov		x12, #21
+-	mov		x15, #4320
++	mov		x15, #2880
+ La5_mmu_row:
+ 	mov		x14, x10
+ 	mov		x13, #36
+@@ -939,7 +939,7 @@ La5_mmu_pixel:
+ 	MOV64	x10, 0x670a08c0
+ 	MOV64	x11, 0xff00ffff
+ 	mov	x12, #21
+-	mov	x15, #4320
++	mov	x15, #2880
+ La5_fp_enabled_row:
+ 	mov	x14, x10
+ 	mov	x13, #36
+@@ -974,7 +974,7 @@ La5_fp_enabled_pixel:
+ 	MOV64	x10, 0x670c24c0
+ 	MOV64	x11, 0xffff00ff
+ 	mov	x12, #21
+-	mov	x15, #4320
++	mov	x15, #2880
+ La5_tunables_done_row:
+ 	mov	x14, x10
+ 	mov	x13, #36
+@@ -1021,7 +1021,7 @@ La5_tunables_done_pixel:
+ 	MOV64	x10, 0x670e40c0
+ 	MOV64	x11, 0xffffff00
+ 	mov	x12, #21
+-	mov	x15, #4320
++	mov	x15, #2880
+ La5_arm_init_jump_row:
+ 	mov	x14, x10
+ 	mov	x13, #36
+@@ -1104,7 +1104,7 @@ La5_draw_text:
+ 	adrp	x3, EXT(iso_font)@page
+ 	add	x3, x3, EXT(iso_font)@pageoff
+ 	MOV64	x4, 0x67000000
+-	mov	x5, #4320
++	mov	x5, #2880
+ 	madd	x4, x2, x5, x4
+ 	add	x4, x4, x1, lsl #2
+ La5_text_next_char:
+diff --git a/osfmk/arm64/sweet_early.c b/osfmk/arm64/sweet_early.c
+index dcdbcf6..1172ff4 100644
+--- a/osfmk/arm64/sweet_early.c
++++ b/osfmk/arm64/sweet_early.c
+@@ -13,11 +13,11 @@
+ 
+ /* The bootstrap TTBR0 maps DECON scanout VA=PA until arm_vm_init. */
+ #define A5_FB ((volatile uint32_t *)(uintptr_t)0x67000000)
+-#define A5_STRIDE 1080u
++#define A5_STRIDE 720u /* Galaxy J6: 720x1480 panel */
+ #define A5_SCALE 2u
+ #define A5_ROW_HEIGHT (16u * A5_SCALE)
+ #define A5_COL_WIDTH (8u * A5_SCALE)
+-#define A5_COLS (1080u / A5_COL_WIDTH)
++#define A5_COLS (720u / A5_COL_WIDTH)
+ extern unsigned char iso_font[256 * 16];
+ static unsigned int a5_row = 4, a5_col, a5_active = 1, a5_panicking;
+ 
+@@ -44,7 +44,7 @@ sweet_early_putc(char c)
+ 	}
+ 	if (c == '\n' || a5_col >= A5_COLS) {
+ 		a5_col = 0;
+-		a5_row = (a5_row + 1) % (1920u / A5_ROW_HEIGHT);
++		a5_row = (a5_row + 1) % (1480u / A5_ROW_HEIGHT);
+ 		a5_clear_row();
+ 		if (c == '\n') {
+ 			return;
