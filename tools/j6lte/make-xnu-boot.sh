@@ -11,7 +11,10 @@ work=$(mktemp -d)
 # (a5touch/a5keys poke A5 GPIO/I2C; 0x104e0000 is the J6 GIC).
 ARGS="debug=0xc serial=3 cpus=1 keepsyms=1 -enable_kprintf_spam -noprogress a5touch=0 a5keys=0 wdt=-1 $EXTRA"
 python3 "$here/mkadt_j6lte.py" "$work/j6.adt"
-python3 "$root/tools/mkpayload.py" "$KERNEL" "$work/j6.adt" "$work/payload.bin" --cmdline "$ARGS"
+python3 "$root/tools/mkpayload.py" "$KERNEL" "$work/j6.adt" "$work/payload.raw" --cmdline "$ARGS"
+# S-Boot refuses big ramdisks ("invalid ramdisk length"): LZ4-pack the payload,
+# shim/j6lte/loader.c unpacks "J6LZ4PL1" to 0xa0000000.
+python3 "$here/lz4pack.py" "$work/payload.raw" "$work/payload.bin"
 sh "$root/shim/j6lte/build.sh" >/dev/null
 python3 "$here/pack_j6_boot.py" "$STOCK" "$root/shim/j6lte/out/Image" "$OUT" "$work/payload.bin"
 echo "boot-args: $ARGS"

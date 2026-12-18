@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include "../fdt.h"
 #include "j6con.h"
+#include "lz4.h"
 
 /* RAM given to XNU: free DRAM between the GNSS reservation (ends 0xb8000000)
  * and dram_init (0xeffff000). 894 MiB, no reserved-memory node inside. */
@@ -15,6 +16,12 @@
 #define LOG_BASE 0x46801000UL
 #define WDT      0x10170000UL     /* exynos7-wdt: WTCON +0, WTDAT +4, WTCNT +8 */
 #define PAGE_SIZE 4096UL
+/* S-Boot rejects large ramdisks ("invalid ramdisk length"), so the payload
+ * may arrive LZ4-compressed ("J6LZ4PL1") and is unpacked here first. Free DRAM:
+ * above the video/scaler reservations (end 0x89400000) and S-Boot's ECT
+ * (0x90000000+0x14000), below mfc_nfw (0xae600000). */
+#define UNPACK_BASE 0xa0000000UL
+#define UNPACK_END  0xae000000UL
 #define BOOT_LINE_LENGTH 608
 
 static const struct { char magic[8]; uint64_t base, end; } j6_ram_contract
@@ -122,6 +129,30 @@ uintptr_t j6_prepare_xnu(uintptr_t fdt, volatile uint64_t *log)
         bad("no initrd (payload) in the FDT\n"); return 0;
     }
     log[11] = rd_start; log[12] = rd_end;
+    {
+        const volatile char *m = (const volatile char *)(uintptr_t)rd_start;
+        const char *want = "J6LZ4PL1";
+        int lz = rd_end - rd_start > 32;
+        for (int i = 0; lz && i < 8; i++) if (m[i] != want[i]) lz = 0;
+        if (lz) {
+            uint64_t raw = 0, comp = 0;      /* byte reads: rd_start may be unaligned */
+            for (int i = 7; i >= 0; i--) {
+                raw = (raw << 8) | (uint8_t)m[8 + i];
+                comp = (comp << 8) | (uint8_t)m[16 + i];
+            }
+            ok("compressed payload, "); con_dec(comp); con_puts(" -> "); con_dec(raw);
+            con_puts(" bytes\n       unpacking (takes a few seconds)...\n"); con_flush();
+            if (comp > rd_end - rd_start - 32 || raw > UNPACK_END - UNPACK_BASE) {
+                bad("LZ4 header sizes invalid\n"); return 0;
+            }
+            long got = j6_lz4_decode((const uint8_t *)(uintptr_t)(rd_start + 32), comp,
+                                     (uint8_t *)UNPACK_BASE, raw, wdt_keepalive);
+            log[25] = (uint64_t)got;
+            if (got != (long)raw) { bad("LZ4 decode failed\n"); return 0; }
+            rd_start = UNPACK_BASE; rd_end = UNPACK_BASE + raw;
+            ok("unpacked to "); con_hex(rd_start, 9); con_putc('\n'); con_flush();
+        }
+    }
     ok("payload at "); con_hex(rd_start, 9); con_puts("\n       size "); con_dec(rd_end - rd_start); con_puts(" bytes\n");
 
     const struct payload *p = (const struct payload *)(uintptr_t)rd_start;
