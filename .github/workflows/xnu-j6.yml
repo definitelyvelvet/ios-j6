@@ -19,6 +19,9 @@ on:
       kernel_config:
         description: RELEASE / DEVELOPMENT / DEBUG
         default: DEVELOPMENT
+      runner:
+        description: macOS runner label (macos-15-intel has more free capacity)
+        default: macos-15-intel
   push:
     branches: [j6lte]
     paths:
@@ -42,7 +45,7 @@ jobs:
   build:
     # Newest macOS runner + newest Xcode, like the a5xelte build (Xcode 27);
     # patch 0083 handles the newer iig's IORPC.kernelContent references.
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
