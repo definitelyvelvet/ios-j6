@@ -64,10 +64,11 @@ jobs:
           # (2) apply 0082..THROUGH with the a5xelte applier right after dxb's loop
           anchor = 'warning "Skipping patch ${PATCH}'
           i = s.index(anchor); j = s.index('done\n', i) + len('done\n')
-          hook = (f'        git add -A >/dev/null && git -c user.name=ci -c user.email=ci commit -qm donor-checkpoint\n'
-                  f'        python3 "{ws}/tools/a5xelte-apply-patches.py" "${{WORK_DIR}}/xnu" '
-                  f'--patches "{ws}/xnu/patches" --through "${{THROUGH}}" '
-                  f'--receipt "{ws}/patch-receipt.json" || exit 1\n')
+          D = '$'
+          hook = ('        git add -A >/dev/null && git -c user.name=ci -c user.email=ci commit -qm donor-checkpoint\n'
+                  '        python3 "' + ws + '/tools/a5xelte-apply-patches.py" "' + D + '{WORK_DIR}/xnu" '
+                  '--patches "' + ws + '/xnu/patches" --through "' + D + '{THROUGH}" '
+                  '--receipt "' + ws + '/patch-receipt.json" || exit 1\n')
           s = s[:j] + hook + s[j:]
           # (3) libfirehose_kernel for Cortex-A53, plain arm64
           old = 'ARCHS="x86_64 arm64e" VALID_ARCHS="x86_64 arm64e"'
