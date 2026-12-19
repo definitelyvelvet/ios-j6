@@ -85,6 +85,20 @@ Samsung's "sec_log buffer full" magic; zeroing them makes TWRP's
   device: `Waiting on <dict>IOProviderClass=IOMedia, Content=Apple_HFS`.
   No eMMC node was published, so this is the expected stop.
 
+## iOS root (2026-12-19)
+
+- Userland: iPhone X (iPhone10,3 / D22AP) iOS 16.7.16 20H392, chosen over the
+  iPhone 8 Plus because the J6 has no Home button (gesture UI) and is 18.5:9.
+- Built from Apple's IPSW by the PRIVATE repo definitelyvelvet/ios-j6-root
+  (Linux runner, mkiosroot.sh + sweet-root-tweaks.py); 16 GiB HFS+ image,
+  raw sha256 5ec5761d..., stored only as a private release. Never publish it.
+- Read-only eMMC test on the phone: `BSD root: emmcroot0`, HFS rejects the
+  Android filesystem in USERDATA (`unknown Volume Signature`, error 22), retries.
+- J6 ADT now: iPhone10,3/D22AP, home-button-type 2, real D22AP /product
+  (research/ipsw-x/d22ap.adt, ignored by git), /a5xelte-emmc.
+- Windows scripts: tools/j6lte/windows/flash-ios-root.bat (USERDATA p26 only,
+  full readback hash) and flash-ios-boot.bat.
+
 ## Side project
 
 - `shim/j6lte/video/`: bare-metal MJPEG player (4 KiB MMU + caches, stb_image),
