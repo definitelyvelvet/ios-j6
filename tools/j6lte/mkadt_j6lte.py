@@ -6,8 +6,12 @@ device tree (2026-12-18 dump) and phone tests, see J6_PROGRESS.md.
 
 First-boot scope: CPU0, GICv2, architected timer, 894 MiB RAM window,
 720x1480 framebuffer console. Deliberately NOT published yet:
-  - /a5xelte-emmc: the A5 eMMC driver can write by partition name and the
-    J6's GPT differs (SYSTEM is p18 here); add it only with a J6 review.
+  - /a5xelte-emmc IS published (2026-12-19 review): the J6 controller matches
+    the A5's (exynos dw-mshc, VERID 0x270a, 64-bit IDMAC so CLKSEL at 0xa8,
+    64-bit data, fifo-depth 64). The driver picks partitions by GPT name after
+    both GPT CRCs pass; with emmcroot=USERDATA it writes only inside USERDATA
+    (p26 here) and only with emmcwrite=1. Never pass a5log=1 on the J6: that
+    logger writes the start of GPT "SYSTEM" (Android system, p18 here).
   - gpu: Mali-T830 here, the A5 code drives a T720.
 Boot with a5touch=0 a5keys=0 (those drivers poke A5 GPIO/I2C addresses;
 0x104e0000 is the J6's GIC).
@@ -108,6 +112,9 @@ def build():
         ('width', mkadt.u32(FB_W)),
         ('height', mkadt.u32(FB_H)),
         ('stride', mkadt.u32(FB_W * 4)),
+    ]))
+    root.children.append(mkadt.node('a5xelte-emmc', [
+        ('reg', mkadt.u64(0x13540000, 0x2000)),
     ]))
     root = a5xelte_identity.apply(root)
     # SweetPlatformExpert matches IONameMatch 'samsung,a5xelte' (first J6 boot
