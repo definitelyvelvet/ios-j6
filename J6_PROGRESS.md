@@ -78,6 +78,13 @@ Samsung's "sec_log buffer full" magic; zeroing them makes TWRP's
 - Known follow-up: SweetFramebuffer/AppleCLCD hardcode 1080x1920; the J6 ADT
   publishes `samsung,j6lte-display` so it does not match yet.
 
+- **2026-12-19 second XNU boot** (ADT with `samsung,a5xelte`, sha256 89254dca...):
+  IOKit and BSD came up. Photo shows Skywalk self-tests PASSED,
+  `bsd_autoconf: calling kminit`, lo0/gif0/stf0 attached, `A5XELTE KEYS:
+  disabled`, `A5XELTE TOUCH: enabled=0`, then the kernel waits for the root
+  device: `Waiting on <dict>IOProviderClass=IOMedia, Content=Apple_HFS`.
+  No eMMC node was published, so this is the expected stop.
+
 ## Side project
 
 - `shim/j6lte/video/`: bare-metal MJPEG player (4 KiB MMU + caches, stb_image),
