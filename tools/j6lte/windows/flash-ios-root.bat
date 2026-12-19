@@ -44,7 +44,7 @@ echo [6/7] writing iOS to USERDATA (16 GiB, about 10-20 minutes, do not unplug)
 %ADB% shell "cat /tmp/dd.log"
 
 echo [7/7] verifying what is on the phone (about 5 minutes)
-%ADB% shell "head -c %RAWSIZE% /dev/block/mmcblk0p26 | sha256sum" > j6-port\root-readback.txt
+%ADB% shell "dd if=/dev/block/mmcblk0p26 bs=1048576 count=16384 2>/dev/null | sha256sum" > j6-port\root-readback.txt
 type j6-port\root-readback.txt
 findstr /i "%RAWSHA%" j6-port\root-readback.txt >nul || (echo VERIFY FAILED - the write is not exact. Tell Claude, do not boot iOS. & goto :fail)
 echo.
