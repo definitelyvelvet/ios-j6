@@ -25,7 +25,6 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 import adt          # noqa: E402
 import mkadt        # noqa: E402
-import a5xelte_identity  # noqa: E402
 
 RAM_BASE = 0xb8000000          # matches shim/j6lte/loader.c
 RAM_SIZE = 0x37e00000          # 894 MiB, up to 0xefe00000
@@ -48,12 +47,12 @@ def child(node, name):
 
 
 def build():
-    root = mkadt.build(seed=os.urandom(64), qemu=True, donor_product=False)
+    # iPhone X (iPhone10,3 / D22AP) identity from tools/mkadt.py: no Home button
+    # (/buttons home-button-type 2, gesture navigation), plus the real D22AP
+    # /product node from research/ipsw-x/d22ap.adt (an Apple file, kept out of
+    # git; the private ios-j6-root build extracts it from the same IPSW).
+    root = mkadt.build(seed=os.urandom(64), qemu=True, donor_product=True)
     chosen = child(root, 'chosen')
-    buttons = child(root, 'buttons')
-    set_prop(buttons, 'home-button-type', mkadt.u32(0))
-    set_prop(buttons, 'button-names', b''.join(mkadt.cstr(n) for n in
-                                       ('volup', 'voldown', 'hold', 'home')))
     set_prop(chosen, 'dram-base', mkadt.u64(RAM_BASE))
     set_prop(chosen, 'dram-size', mkadt.u64(RAM_SIZE))
     set_prop(chosen, 'firmware-version', mkadt.cstr('j6lte-entry'))
@@ -116,10 +115,9 @@ def build():
     root.children.append(mkadt.node('a5xelte-emmc', [
         ('reg', mkadt.u64(0x13540000, 0x2000)),
     ]))
-    root = a5xelte_identity.apply(root)
     # SweetPlatformExpert matches IONameMatch 'samsung,a5xelte' (first J6 boot
     # panicked: Unable to find driver for this platform: "D211AP").
-    set_prop(root, 'compatible', b'D211AP\0iPhone10,5\0samsung,j6lte\0samsung,a5xelte\0samsung,exynos7870\0AppleARM\0')
+    set_prop(root, 'compatible', b'D22AP\0iPhone10,3\0samsung,j6lte\0samsung,a5xelte\0samsung,exynos7870\0AppleARM\0')
     return root
 
 
