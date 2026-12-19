@@ -110,7 +110,9 @@ def build():
         ('stride', mkadt.u32(FB_W * 4)),
     ]))
     root = a5xelte_identity.apply(root)
-    set_prop(root, 'compatible', b'D211AP\0iPhone10,5\0samsung,j6lte\0samsung,exynos7870\0AppleARM\0')
+    # SweetPlatformExpert matches IONameMatch 'samsung,a5xelte' (first J6 boot
+    # panicked: Unable to find driver for this platform: "D211AP").
+    set_prop(root, 'compatible', b'D211AP\0iPhone10,5\0samsung,j6lte\0samsung,a5xelte\0samsung,exynos7870\0AppleARM\0')
     return root
 
 

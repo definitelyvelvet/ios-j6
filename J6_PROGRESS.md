@@ -65,6 +65,19 @@ Samsung's "sec_log buffer full" magic; zeroing them makes TWRP's
   end PA 0xba880000, boot-args `debug=0xc serial=3 cpus=1 keepsyms=1
   -enable_kprintf_spam -noprogress a5touch=0 a5keys=0 wdt=-1`. Not yet booted.
 
+## First XNU boot (2026-12-19, LZ4 BOOT image, photo from Velvet)
+
+- S-Boot rejected the raw 20.3 MB ramdisk ("invalid ramdisk length"); the
+  LZ4-packed 8.5 MB payload was accepted.
+- XNU ran on the J6 and printed its boot log on the 720x1480 panel through
+  pthread/AMFI/vnguard/PRNG init, read the J6 ADT (iBoot version j6lte-entry),
+  then panicked: `Unable to find driver for this platform: "D211AP"
+  @IOPlatformExpert.cpp:2319`. Cause: the J6 root compatible lacked
+  `samsung,a5xelte`, the IONameMatch of SweetPlatformExpert. Fixed in
+  mkadt_j6lte.py (no kernel rebuild needed).
+- Known follow-up: SweetFramebuffer/AppleCLCD hardcode 1080x1920; the J6 ADT
+  publishes `samsung,j6lte-display` so it does not match yet.
+
 ## Side project
 
 - `shim/j6lte/video/`: bare-metal MJPEG player (4 KiB MMU + caches, stb_image),
